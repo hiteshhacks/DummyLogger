@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Signup / Login</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<h2>Signup / Login</h2>
+
+<input type="email" id="email" placeholder="Email"><br><br>
+<input type="password" id="password" placeholder="Password"><br><br>
+
+<select id="role">
+  <option value="user">User</option>
+  <option value="admin">Admin</option>
+</select><br><br>
+
+<button onclick="signup()">Signup</button>
+<button onclick="login()">Login</button>
+<button onclick="googleLogin()">Login with Google</button>
+
+<script>
+const client = window.supabase.createClient(
+  "https://puowbtitbwrretgimmkb.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB1b3didGl0YndycmV0Z2ltbWtiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwMzQ1ODMsImV4cCI6MjA4NzYxMDU4M30.mTpAolvyE1biwJb2ErKL35zT6OWl6OE4P_GBQdcBhl4"
+);
+
+// ------------------ SIGNUP ------------------
+async function signup() {
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  const role = document.getElementById("role").value;
+
+  const { data, error } = await client.auth.signUp({
+    email,
+    password
+  });
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  await client.from("profiles").insert([
+    {
+      id: data.user.id,
+      email: email,
+      role: role
+    }
+  ]);
+
+  alert("Signup successful!");
+}
+
+// ------------------ LOGIN ------------------
+async function login() {
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+
+  const { data, error } = await client.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  await handleUserSession(data.session);
+}
+
+// ------------------ GOOGLE LOGIN ------------------
+async function googleLogin() {
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: "http://127.0.0.1:5500/frontend/login.html"
+    }
+  });
+
+  if (error) {
+    alert(error.message);
+  }
+}
+
+// ------------------ HANDLE SESSION ------------------
+async function handleUserSession(session) {
+
+  const user = session.user;
+
+  // Save token
+  localStorage.setItem("token", session.access_token);
+
+  // Check if profile exists
+  const { data: profile } = await client
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .single();
+
+  // If new OAuth user, create profile
+  if (!profile) {
+    await client.from("profiles").insert([
+      {
+        id: user.id,
+        email: user.email,
+        role: "user"
+      }
+    ]);
+
+    window.location.href = "user.html";
+    return;
+  }
+
+  // Redirect based on role
+  if (profile.role === "admin") {
+    window.location.href = "admin.html";
+  } else {
+    window.location.href = "user.html";
+  }
+}
+
+// ------------------ CHECK OAUTH REDIRECT ------------------
+client.auth.getSession().then(({ data }) => {
+  if (data.session) {
+    handleUserSession(data.session);
+  }
+});
+</script>
+
+</body>
+</html>
